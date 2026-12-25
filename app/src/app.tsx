@@ -814,7 +814,10 @@ export const app = new Spiceflow({ tracer })
         <div className="text-center text-balance max-w-sm">
           <SigilloLogo className="h-[40px] w-auto mx-auto mb-2" />
           <p className="text-muted-foreground mb-6">Sign in to manage your secrets</p>
-          <LoginButton callbackURL={redirectTo} />
+          <LoginButton
+            callbackURL={redirectTo}
+            label={resolveOidcConfig().isCustomOidc ? 'Sign in' : 'Sign in with Google'}
+          />
         </div>
       </ContentFrame>
     )
