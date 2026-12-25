@@ -142,7 +142,47 @@ const lookupOAuthClientId = memoize({
   fn: readOAuthClientId,
 })
 
+export interface OidcConfig {
+  issuer: string
+  discoveryUrl: string
+  staticClientId: string | null
+  clientSecret: string
+  isCustomOidc: boolean
+  allowedEmails: Set<string> | null
+}
+
+/**
+ * Resolves OIDC configuration from Worker bindings. When OIDC_ISSUER or
+ * OIDC_CLIENT_ID is set, uses standard OIDC discovery + static client
+ * credentials (no dynamic client registration, no auth.sigillo.dev lock-in).
+ * Otherwise preserves upstream Sigillo's PROVIDER_URL behavior.
+ */
+export function resolveOidcConfig(): OidcConfig {
+  const customIssuer = env.OIDC_ISSUER?.trim().replace(/\/+$/, '') || ''
+  const staticClientId = env.OIDC_CLIENT_ID?.trim() || null
+  const clientSecret = env.OIDC_CLIENT_SECRET?.trim() || ''
+  const isCustomOidc = Boolean(customIssuer || staticClientId)
+  const issuer = customIssuer || `${env.PROVIDER_URL.replace(/\/+$/, '')}/api/auth`
+  const rawAdmins = env.ADMIN_EMAILS?.trim() ?? ''
+  const allowedList = rawAdmins
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+  return {
+    issuer,
+    discoveryUrl: `${issuer}/.well-known/openid-configuration`,
+    staticClientId,
+    clientSecret,
+    isCustomOidc,
+    allowedEmails: allowedList.length > 0 ? new Set(allowedList) : null,
+  }
+}
+
 export async function ensureOAuthClient(request: Request): Promise<string> {
+  const oidc = resolveOidcConfig()
+  if (oidc.staticClientId) {
+    return oidc.staticClientId
+  }
   const pathname = new URL(request.url).pathname
   const host = getRequestHost(request)
   const hostname = host.split(':')[0] ?? host
@@ -207,6 +247,7 @@ export async function ensureOAuthClient(request: Request): Promise<string> {
 export async function getAuth(request: Request) {
   const db = getDb()
   const host = getRequestHost(request)
+  const oidc = resolveOidcConfig()
   const clientId = await ensureOAuthClient(request)
   const trustedOrigins = ((await listOAuthHosts()) ?? []).map((host) => originFromHost(host))
   trustedOrigins.push(originFromHost(host))
@@ -233,11 +274,33 @@ export async function getAuth(request: Request) {
       },
     },
     databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            if (!oidc.allowedEmails) return
+            const email = (user.email ?? '').trim().toLowerCase()
+            if (!oidc.allowedEmails.has(email)) {
+              throw new Error('This Sigillo instance is restricted to approved email addresses.')
+            }
+          },
+        },
+      },
       session: {
         create: {
-          // The device flow token exchange is a CLI or agent login. Mark the
-          // session so it can never enroll the first passkey (see passkey.ts).
+          // Enforce ADMIN_EMAILS on every new session (not just user creation) so removing
+          // an email immediately blocks new sign-ins. Also mark device-flow sessions as `cli`
+          // so they can never enroll the first passkey (see passkey.ts).
           before: async (session, ctx) => {
+            if (oidc.allowedEmails) {
+              const row = await db.query.user.findFirst({
+                where: { id: session.userId },
+                columns: { email: true },
+              })
+              const email = (row?.email ?? '').trim().toLowerCase()
+              if (!oidc.allowedEmails.has(email)) {
+                throw new Error('This Sigillo instance is restricted to approved email addresses.')
+              }
+            }
             if (ctx?.path !== '/device/token') return
             return { data: { ...session, kind: 'cli' } }
           },
@@ -250,20 +313,13 @@ export async function getAuth(request: Request) {
           {
             providerId: 'sigillo',
             clientId,
-            clientSecret: '',
+            clientSecret: oidc.clientSecret,
             // Auto-discover all endpoints from the provider's OIDC metadata
-            discoveryUrl: `${env.PROVIDER_URL}/api/auth/.well-known/openid-configuration`,
+            discoveryUrl: oidc.discoveryUrl,
             scopes: ['openid', 'email', 'profile'],
             pkce: true,
-            // Always let the user pick which Google account to use. Without
-            // this the provider silently reuses its own session (and the
-            // consent step is auto-accepted for first-party clients), so
-            // pressing "Sign in with Google" never showed a choice — you got
-            // whichever account the provider last saw. The provider maps
-            // prompt=select_account onto its /select-account route, which
-            // restarts the Google sign-in and then resumes the authorize flow
-            // via /oauth2/continue.
-            prompt: 'select_account',
+            // Only send prompt=select_account for Sigillo's hosted provider.
+            ...(oidc.isCustomOidc ? {} : { prompt: 'select_account' as const }),
           },
         ],
       }),

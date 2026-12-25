@@ -14,7 +14,7 @@ import { Head, Link, ProgressBar, router } from 'spiceflow/react'
 import { env } from 'cloudflare:workers'
 import { initStrada, trace } from '@strada.sh/sdk'
 import {
-  getDb, getAuth, getSession, getRequestOrigin, ensureOAuthClient,
+  getDb, getAuth, getSession, getRequestOrigin, ensureOAuthClient, resolveOidcConfig,
   requirePageSession,
   requirePageOrgMember,
   getOrgIdForProject,
@@ -780,8 +780,12 @@ export const app = new Spiceflow({ tracer })
   // follows, so the provider can set its own expired Set-Cookie.
   .get('/logout', async ({ request }) => {
     const origin = getRequestOrigin(request)
-    const providerSignOut = new URL('/sign-out', env.PROVIDER_URL)
-    providerSignOut.searchParams.set('client_id', await ensureOAuthClient(request))
+    const oidc = resolveOidcConfig()
+    const clientId = await ensureOAuthClient(request)
+    const providerSignOut = oidc.isCustomOidc
+      ? new URL(`${oidc.issuer}/oauth2/end-session`)
+      : new URL('/sign-out', env.PROVIDER_URL)
+    providerSignOut.searchParams.set('client_id', clientId)
     providerSignOut.searchParams.set('post_logout_redirect_uri', new URL('/login', origin).toString())
 
     const res = new Response(null, { status: 302, headers: { Location: providerSignOut.toString() } })

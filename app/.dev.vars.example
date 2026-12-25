@@ -1,2 +1,6 @@
 BETTER_AUTH_SECRET= # Required: openssl rand -base64 32
 ENCRYPTION_KEY= # Optional: openssl rand -base64 32 (if not set, derived from BETTER_AUTH_SECRET)
+OIDC_ISSUER= # Optional: e.g. https://remy-id.ubuntusoftware.net/api/auth (skips auth.sigillo.dev)
+OIDC_CLIENT_ID= # Optional: static OIDC client ID (skips dynamic client registration)
+OIDC_CLIENT_SECRET= # Optional: static OIDC client secret (omit or blank for public PKCE clients)
+ADMIN_EMAILS= # Optional: comma-separated list of emails allowed to sign in
