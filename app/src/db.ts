@@ -314,6 +314,8 @@ export async function getAuth(request: Request) {
             providerId: 'sigillo',
             clientId,
             clientSecret: oidc.clientSecret,
+            // Confidential OIDC clients (e.g. Remy ID) use HTTP Basic auth at the token endpoint.
+            ...(oidc.clientSecret ? { authentication: 'basic' as const } : {}),
             // Auto-discover all endpoints from the provider's OIDC metadata
             discoveryUrl: oidc.discoveryUrl,
             scopes: ['openid', 'email', 'profile'],
