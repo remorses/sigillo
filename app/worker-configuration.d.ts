@@ -3,7 +3,11 @@
 // Runtime types generated with workerd@1.20260714.1 2026-04-16 nodejs_compat
 interface __BaseEnv_Env {
 	DB: D1Database;
-	PROVIDER_URL: "https://auth.preview.sigillo.dev" | "https://auth.sigillo.dev";
+	PROVIDER_URL: "https://auth.preview.sigillo.dev" | "https://auth.sigillo.dev" | (string & {});
+	OIDC_ISSUER?: string;
+	OIDC_CLIENT_ID?: string;
+	OIDC_CLIENT_SECRET?: string;
+	ADMIN_EMAILS?: string;
 	STRADA_PROJECT_ID: "01KYG3WH29HF243E8YGAHVHH52";
 	STRADA_ENVIRONMENT: "preview" | "production";
 	BETTER_AUTH_SECRET: string;

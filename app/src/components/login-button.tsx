@@ -7,7 +7,13 @@ import { useState } from "react"
 import { Button } from "sigillo-app/src/components/ui/button"
 import { authClient } from "../auth-client.ts"
 
-export function LoginButton({ callbackURL = "/dash" }: { callbackURL?: string }) {
+export function LoginButton({
+  callbackURL = "/dash",
+  label = "Sign in with Google",
+}: {
+  callbackURL?: string
+  label?: string
+}) {
   const [loading, setLoading] = useState(false)
 
   async function handleSignIn() {
@@ -24,7 +30,7 @@ export function LoginButton({ callbackURL = "/dash" }: { callbackURL?: string })
       loading={loading}
       size="lg"
     >
-      {loading ? "Redirecting…" : "Sign in with Google"}
+      {loading ? "Redirecting…" : label}
     </Button>
   )
 }
